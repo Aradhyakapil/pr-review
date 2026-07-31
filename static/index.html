@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PR Review Agent — AI-Powered Code Review</title>
+  <meta name="description" content="Agentic AI tool that reviews GitHub pull requests using multiple specialized Gemini-powered agents for security, bugs, and code quality.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔍</text></svg>">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+
+<div class="app">
+  <!-- ═══ Header ═══ -->
+  <header>
+    <div class="logo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      PR Review Agent
+    </div>
+    <div class="header-actions">
+      <button class="btn-icon" id="new-review-btn" title="New review" style="display:none">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ═══ Error Banner ═══ -->
+  <div class="error-banner section-hidden" id="error-banner">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/></svg>
+    <span id="error-message"></span>
+    <button onclick="document.getElementById('error-banner').classList.add('section-hidden')">Dismiss</button>
+  </div>
+
+  <main>
+    <!-- ═══ Input Section ═══ -->
+    <section id="input-section">
+      <div class="input-card">
+        <h1>Review a Pull Request</h1>
+        <p>Paste a GitHub PR URL or diff — our AI agents will analyze it for security, bugs, and code quality.</p>
+
+        <div class="input-form">
+          <!-- Mode Toggle -->
+          <div class="toggle-row">
+            <button class="active" data-mode="url" onclick="toggleMode('url')">PR URL</button>
+            <button data-mode="diff" onclick="toggleMode('diff')">Paste Diff</button>
+          </div>
+
+          <!-- URL Input -->
+          <div class="input-group" id="url-group">
+            <label for="pr-url">Pull Request URL</label>
+            <input id="pr-url" class="input-field" type="url" placeholder="https://github.com/owner/repo/pull/123">
+          </div>
+
+          <!-- Diff Input -->
+          <div class="input-group section-hidden" id="diff-group">
+            <label for="diff-text">Unified Diff</label>
+            <textarea id="diff-text" class="input-field" placeholder="Paste your unified diff here..."></textarea>
+          </div>
+
+          <!-- Settings Collapsible -->
+          <button class="settings-toggle" id="settings-toggle" onclick="toggleSettings()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+            Settings
+          </button>
+          <div class="settings-panel" id="settings-panel">
+            <div class="input-group">
+              <label for="gemini-key">Gemini API Key</label>
+              <input id="gemini-key" class="input-field" type="password" placeholder="AIza...">
+            </div>
+            <div class="input-group">
+              <label for="github-token">GitHub Token <span style="font-weight:400;text-transform:none;letter-spacing:0">(optional, for private repos)</span></label>
+              <input id="github-token" class="input-field" type="password" placeholder="ghp_...">
+            </div>
+          </div>
+
+          <button class="btn btn-primary" id="analyze-btn" onclick="startReview()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 5 5L20 7"/></svg>
+            Analyze
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ Analyzing Section ═══ -->
+    <section id="analyzing-section" class="section-hidden">
+      <div class="analyzing-card">
+        <h2>Reviewing Pull Request…</h2>
+        <div class="agents-list">
+          <div class="agent-row" id="agent-fetch" data-node="fetch_pr">
+            <div class="agent-icon system">⚡</div>
+            <div class="agent-info"><div class="agent-name">Fetch PR</div><div class="agent-status">Waiting…</div></div>
+            <div class="agent-check">✓</div>
+            <div class="agent-spinner" style="display:none"></div>
+          </div>
+          <div class="agent-row" id="agent-parse" data-node="parse_diff">
+            <div class="agent-icon system">📄</div>
+            <div class="agent-info"><div class="agent-name">Parse Diff</div><div class="agent-status">Waiting…</div></div>
+            <div class="agent-check">✓</div>
+            <div class="agent-spinner" style="display:none"></div>
+          </div>
+          <div class="agent-row" id="agent-review" data-node="review_agents">
+            <div class="agent-icon security">🛡️</div>
+            <div class="agent-info"><div class="agent-name">Security · Bugs · Style Agents</div><div class="agent-status">Waiting…</div></div>
+            <div class="agent-check">✓</div>
+            <div class="agent-spinner" style="display:none"></div>
+          </div>
+          <div class="agent-row" id="agent-summary" data-node="summarize">
+            <div class="agent-icon summary">📋</div>
+            <div class="agent-info"><div class="agent-name">Summary Agent</div><div class="agent-status">Waiting…</div></div>
+            <div class="agent-check">✓</div>
+            <div class="agent-spinner" style="display:none"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ Results Section ═══ -->
+    <section id="results-section" class="section-hidden">
+      <!-- Header Bar -->
+      <div class="results-header">
+        <div class="score-badge" id="score-badge">—</div>
+        <div>
+          <div class="pr-title" id="pr-title">Pull Request</div>
+          <div class="pr-meta" id="pr-meta"></div>
+        </div>
+        <div class="results-actions">
+          <button class="btn btn-ghost btn-sm" onclick="exportMarkdown()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+            Export
+          </button>
+          <button class="btn btn-ghost btn-sm" onclick="resetApp()">New Review</button>
+        </div>
+      </div>
+
+      <!-- Split Pane -->
+      <div class="split-pane">
+        <!-- Diff Panel -->
+        <div class="diff-panel">
+          <div class="file-tabs" id="file-tabs"></div>
+          <div class="diff-view" id="diff-view">
+            <div class="diff-empty">Select a file to view changes</div>
+          </div>
+        </div>
+
+        <!-- Findings Panel -->
+        <div class="findings-panel">
+          <!-- Summary -->
+          <div class="summary-section" id="summary-section">
+            <div class="summary-text" id="summary-text"></div>
+            <div class="meta-pills" id="meta-pills"></div>
+          </div>
+
+          <!-- Findings Header -->
+          <div class="findings-header">
+            <h3>Findings</h3>
+            <span class="findings-count" id="findings-count">0</span>
+          </div>
+
+          <!-- Findings Tabs -->
+          <div class="findings-tabs" id="findings-tabs">
+            <button class="findings-tab active" data-filter="all" onclick="filterFindings('all')">All</button>
+            <button class="findings-tab" data-filter="security" onclick="filterFindings('security')">Security</button>
+            <button class="findings-tab" data-filter="bugs" onclick="filterFindings('bugs')">Bugs</button>
+            <button class="findings-tab" data-filter="style" onclick="filterFindings('style')">Style</button>
+          </div>
+
+          <!-- Findings List -->
+          <div class="findings-list" id="findings-list">
+            <div class="empty-state">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m5 12 5 5L20 7"/></svg>
+              <span>No findings</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
